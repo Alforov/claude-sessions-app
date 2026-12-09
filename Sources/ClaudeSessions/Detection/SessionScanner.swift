@@ -77,7 +77,8 @@ final class SessionScanner {
                 state: state,
                 stateSource: source,
                 lastActivity: lastActivity,
-                lastPrompt: snapshot?.lastPrompt
+                lastPrompt: snapshot?.lastPrompt,
+                host: p.process.host
             )
         }
 

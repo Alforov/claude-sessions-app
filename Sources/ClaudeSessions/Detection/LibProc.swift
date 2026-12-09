@@ -10,6 +10,11 @@ enum LibProc {
         /// Short command name (p_comm, at most 16 bytes).
         let comm: String
         let startTime: Date
+        /// Controlling terminal device (resolve with `tty`; that costs a lookup).
+        let ttyDevice: UInt32
+
+        /// Controlling terminal, e.g. "/dev/ttys003".
+        var tty: String? { LibProc.ttyName(ttyDevice) }
     }
 
     /// PIDs of all processes owned by `uid`.
@@ -39,8 +44,15 @@ enum LibProc {
             ppid: pid_t(info.pbi_ppid),
             uid: info.pbi_uid,
             comm: cString(fromTuple: info.pbi_comm),
-            startTime: start
+            startTime: start,
+            ttyDevice: info.e_tdev
         )
+    }
+
+    fileprivate static func ttyName(_ device: UInt32) -> String? {
+        guard device != UInt32.max, device != 0, let name = devname(dev_t(bitPattern: device), S_IFCHR) else { return nil }
+        let string = String(cString: name)
+        return string.isEmpty || string.hasPrefix("?") ? nil : "/dev/" + string
     }
 
     /// Parent PID and short name. Unlike `bsdInfo`, this also works for

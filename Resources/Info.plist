@@ -33,6 +33,8 @@
 	<true/>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Claude Sessions brings the Terminal or iTerm2 tab of a session to the front when you click it.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Not affiliated with Anthropic.</string>
 </dict>

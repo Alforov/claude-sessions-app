@@ -1,6 +1,36 @@
 import AppKit
 
 enum SessionActions {
+    /// Brings the app the session runs in to the front (its tab or window if possible).
+    static func show(_ session: Session) {
+        MenuPopover.close()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let outcome = AppJumper.jump(to: session)
+            DispatchQueue.main.async { AppController.shared.noteJump(outcome) }
+        }
+    }
+
+    /// Asks for confirmation, then stops the session and everything it started.
+    static func terminate(_ session: Session) {
+        MenuPopover.close()
+        // Let the menu close before the modal dialog appears.
+        DispatchQueue.main.async {
+            let store = SessionStore.shared
+            guard let plan = SessionTerminator.plan(for: session) else {
+                store.refreshSoon()
+                return
+            }
+            guard TerminateDialog.confirm(plan) else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let outcome = SessionTerminator.execute(plan)
+                DispatchQueue.main.async {
+                    store.refreshSoon()
+                    if !outcome.survivors.isEmpty { TerminateDialog.reportSurvivors(outcome) }
+                }
+            }
+        }
+    }
+
     static func openInFinder(_ session: Session) {
         NSWorkspace.shared.open(URL(fileURLWithPath: session.cwd, isDirectory: true))
     }
@@ -22,6 +52,12 @@ enum SessionActions {
 }
 
 enum SystemSettings {
+    static func openAutomation() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     static func openNotifications() {
         var url = "x-apple.systempreferences:com.apple.preference.notifications"
         if let id = Bundle.main.bundleIdentifier { url += "?id=\(id)" }
@@ -31,6 +67,7 @@ enum SystemSettings {
 
 enum AboutPanel {
     static func show() {
+        MenuPopover.close()
         activateApp()
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
@@ -61,11 +98,13 @@ func activateApp() {
 /// Confirmation and result dialogs for installing and removing hooks.
 enum HookDialogs {
     static func install(store: SessionStore) {
-        // Let the menu window close before the modal dialog appears.
+        // Let the menu close before the modal dialog appears.
+        MenuPopover.close()
         DispatchQueue.main.async { runInstall(store: store) }
     }
 
     static func uninstall(store: SessionStore) {
+        MenuPopover.close()
         DispatchQueue.main.async { runUninstall(store: store) }
     }
 
@@ -197,5 +236,50 @@ enum HookDialogs {
         textView.string = text
         scroll.documentView = textView
         return scroll
+    }
+}
+
+enum TerminateDialog {
+    static func confirm(_ plan: SessionTerminator.Plan) -> Bool {
+        let session = plan.session
+        activateApp()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Terminate the “\(session.projectName)” session?"
+
+        var where_ = "running in \(session.origin.label)"
+        if session.origin == .other { where_ = "running" }
+        var lines = ["Stops Claude Code (PID \(plan.root.pid)) \(where_) in \(session.shortPath)"]
+        if plan.descendants.isEmpty {
+            lines[0] += "."
+        } else {
+            let count = plan.descendants.count
+            lines[0] += " and the \(count == 1 ? "process" : "\(count) processes") it started:"
+            let shown = plan.descendants.prefix(8)
+            lines += shown.map { "  • \($0.name) (PID \($0.pid))" }
+            if count > shown.count { lines.append("  • and \(count - shown.count) more") }
+        }
+        if let id = session.sessionID, session.lastPrompt != nil {
+            lines.append("\nThe conversation is kept. To continue it later, run this in \(session.shortPath):\nclaude --resume \(id)")
+        }
+        alert.informativeText = lines.joined(separator: "\n")
+
+        let terminate = alert.addButton(withTitle: "Terminate")
+        let cancel = alert.addButton(withTitle: "Cancel")
+        if #available(macOS 11.0, *) { terminate.hasDestructiveAction = true }
+        // Return cancels; terminating takes a deliberate click.
+        terminate.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    static func reportSurvivors(_ outcome: SessionTerminator.Outcome) {
+        activateApp()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Some processes are still running"
+        let list = outcome.survivors.prefix(8).map { "  • \($0.name) (PID \($0.pid))" }.joined(separator: "\n")
+        alert.informativeText = "Stopped \(outcome.stopped). These didn't stop, probably because they run as another user (e.g. via sudo):\n\(list)"
+        alert.runModal()
     }
 }

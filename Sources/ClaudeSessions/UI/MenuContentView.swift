@@ -4,7 +4,6 @@ struct MenuContentView: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var controller: AppController
 
-    @StateObject private var sizing = MenuWindowSizing()
     private let maxVisibleRows = 6
 
     var body: some View {
@@ -19,12 +18,6 @@ struct MenuContentView: View {
             FooterView(store: store, controller: controller)
         }
         .frame(width: 420)
-        .background(GeometryReader { proxy in
-            Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
-        })
-        .onPreferenceChange(ContentHeightKey.self) { sizing.height = $0 }
-        .background(MenuWindowReader(sizing: sizing) { store.setMenuVisible($0) })
-        .onAppear { controller.refreshLoginState() }
     }
 
     // MARK: Header
@@ -162,6 +155,10 @@ struct FooterView: View {
                 hintRow(hint, button: "Open Notifications") { SystemSettings.openNotifications() }
             }
 
+            if let hint = controller.jumpHint {
+                jumpHintRow(hint)
+            }
+
             HStack(spacing: 8) {
                 hookButtons
                 Spacer()
@@ -192,6 +189,26 @@ struct FooterView: View {
             Button("Uninstall hooks") { HookDialogs.uninstall(store: store) }
         case .unreadable:
             EmptyView()
+        }
+    }
+
+    private func jumpHintRow(_ hint: AppController.JumpHint) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(hint.text)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                switch hint.action {
+                case .openAutomationSettings:
+                    Button("Open Automation Settings") { controller.performJumpHintAction() }
+                case .requestAccessibility:
+                    Button("Allow…") { controller.performJumpHintAction() }
+                case .none:
+                    EmptyView()
+                }
+                Button(hint.action == .none ? "OK" : "Not Now") { controller.dismissJumpHint() }
+            }
         }
     }
 

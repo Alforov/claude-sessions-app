@@ -8,6 +8,7 @@ struct ClaudeProcess {
     let executablePath: String
     let cwd: String?
     let origin: Origin
+    let host: SessionHost
 }
 
 /// Finds Claude Code CLI processes with libproc.
@@ -25,6 +26,14 @@ final class ProcessScanner {
         let isSession: Bool
         let path: String
         let origin: Origin
+        var host: SessionHost = .none
+
+        static func session(_ info: LibProc.BSDInfo, path: String) -> Verdict {
+            let found = ProcessScanner.origin(of: info, path: path)
+            var host = found.host
+            host.tty = info.tty
+            return Verdict(isSession: true, path: path, origin: found.origin, host: host)
+        }
     }
 
     private var verdicts: [Key: Verdict] = [:]
@@ -55,7 +64,8 @@ final class ProcessScanner {
                 startTime: info.startTime,
                 executablePath: verdict.path,
                 cwd: LibProc.cwd(pid),
-                origin: verdict.origin
+                origin: verdict.origin,
+                host: verdict.host
             ))
         }
 
@@ -94,7 +104,7 @@ final class ProcessScanner {
             let looksLikeCLI = argv0.isEmpty || argv0.hasPrefix("claude") || argv0 == base
                 || Self.looksLikeVersion(argv0)
             if !looksLikeCLI && Self.isClaudeBinary(info.ppid) { return notSession }
-            return Verdict(isSession: true, path: path, origin: Self.origin(of: info, path: path))
+            return .session(info, path: path)
         }
 
         // Node-based installs (npm, npx, a local install, the Agent SDK).
@@ -102,14 +112,14 @@ final class ProcessScanner {
             // process.title = "claude" rewrites argv[0].
             if let first = args.first, (first as NSString).lastPathComponent == "claude",
                !Self.isNonSessionInvocation(args, commandIndex: 0) {
-                return Verdict(isSession: true, path: path, origin: Self.origin(of: info, path: path))
+                return .session(info, path: path)
             }
             return notSession
         }
         // npx/npm wrappers launch the real CLI as a child; count only the child.
         if args.prefix(scriptIndex).contains(where: Self.isPackageRunner) { return notSession }
         guard !Self.isNonSessionInvocation(args, commandIndex: scriptIndex) else { return notSession }
-        return Verdict(isSession: true, path: path, origin: Self.origin(of: info, path: path))
+        return .session(info, path: path)
     }
 
     private static func isClaudeBinary(_ pid: pid_t) -> Bool {
@@ -181,17 +191,44 @@ final class ProcessScanner {
 
     /// Walks up the parent chain to the first process that identifies the app
     /// the session was started from.
-    private static func origin(of info: LibProc.BSDInfo, path: String) -> Origin {
+    fileprivate static func origin(of info: LibProc.BSDInfo, path: String) -> (origin: Origin, host: SessionHost) {
+        let found = hostApp(above: info.ppid)
         // The desktop app runs its own copy of the CLI.
-        if path.contains("/Application Support/Claude/claude-code") { return .desktop }
+        if path.contains("/Application Support/Claude/claude-code") { return (.desktop, found.host) }
+        return (found.origin ?? .other, found.host)
+    }
 
-        var pid = info.ppid
+    /// The first ancestor of `pid` (inclusive) that is a known app, tmux or sshd.
+    static func hostApp(above start: pid_t) -> (origin: Origin?, host: SessionHost) {
+        var host = SessionHost()
+        var pid = start
         for _ in 0..<40 where pid > 1 {
             guard let ancestor = LibProc.parent(of: pid) else { break }
-            if let origin = match(path: LibProc.path(pid) ?? "", comm: ancestor.comm) { return origin }
+            let path = LibProc.path(pid) ?? ""
+            if let origin = match(path: path, comm: ancestor.comm) {
+                switch origin {
+                case .tmux: host.tmuxPath = path.isEmpty ? installedTmux() : path
+                case .ssh: break
+                default: host.appPath = appBundle(in: path)
+                }
+                return (origin, host)
+            }
             pid = ancestor.ppid
         }
-        return .other
+        return (nil, host)
+    }
+
+    /// A tmux server's executable can be gone (e.g. upgraded by Homebrew while
+    /// the server kept running); any installed tmux can still talk to it.
+    private static func installedTmux() -> String? {
+        ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/opt/local/bin/tmux", "/usr/bin/tmux"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// "/Applications/Zed.app/Contents/MacOS/zed" → "/Applications/Zed.app"
+    private static func appBundle(in path: String) -> String? {
+        guard let range = path.range(of: ".app/") else { return nil }
+        return String(path[..<range.lowerBound]) + ".app"
     }
 
     private static func match(path: String, comm: String) -> Origin? {

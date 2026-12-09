@@ -68,6 +68,8 @@ struct Session: Identifiable, Equatable {
     let stateSource: StateSource
     let lastActivity: Date?
     let lastPrompt: String?
+    /// Where the session lives, for "Show in …".
+    let host: SessionHost
 
     /// Stable across refreshes, unique even if a PID is reused.
     var id: String { "\(pid)-\(Int(startTime.timeIntervalSince1970))" }
@@ -78,4 +80,16 @@ struct Session: Identifiable, Equatable {
     }
 
     var shortPath: String { Paths.abbreviate(cwd) }
+}
+
+/// The app (and terminal) a session runs in.
+struct SessionHost: Equatable {
+    /// The session's controlling terminal, e.g. "/dev/ttys003".
+    var tty: String?
+    /// The .app bundle found by walking up the parent processes.
+    var appPath: String?
+    /// The tmux binary, when the session runs inside tmux.
+    var tmuxPath: String?
+
+    static let none = SessionHost()
 }

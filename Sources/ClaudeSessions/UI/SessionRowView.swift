@@ -120,15 +120,27 @@ struct SessionRowView: View {
         )
         .contentShape(Rectangle())
         .onHover { ui.hovering = $0 }
+        .onTapGesture {
+            if destination != nil { SessionActions.show(session) }
+        }
+        .help(destination.map { "Click to show this session in \($0)" } ?? "")
         .contextMenu {
+            if let destination {
+                Button("Show in \(destination)") { SessionActions.show(session) }
+                Divider()
+            }
             Button("Open Folder in Finder") { SessionActions.openInFinder(session) }
             Button("Open in Terminal") { SessionActions.openInTerminal(session) }
             Button("Copy Session ID") { SessionActions.copySessionID(session) }
                 .disabled(session.sessionID == nil)
             Divider()
+            Button("Terminate Session…") { SessionActions.terminate(session) }
+            Divider()
             Text("PID \(session.pid)")
         }
     }
+
+    private var destination: String? { AppJumper.destinationName(for: session) }
 
     private var metaLine: String {
         var parts = [Format.uptime(since: session.startTime, now: now)]
@@ -138,6 +150,11 @@ struct SessionRowView: View {
 
     private var actions: some View {
         HStack(spacing: 2) {
+            if let destination {
+                iconButton("arrow.up.forward.app", help: "Show in \(destination)") {
+                    SessionActions.show(session)
+                }
+            }
             iconButton("folder", help: "Open folder in Finder") {
                 SessionActions.openInFinder(session)
             }
@@ -152,6 +169,9 @@ struct SessionRowView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { ui.copied = false }
             }
             .disabled(session.sessionID == nil)
+            iconButton("xmark.circle", help: "Terminate this session and the processes it started…") {
+                SessionActions.terminate(session)
+            }
         }
     }
 

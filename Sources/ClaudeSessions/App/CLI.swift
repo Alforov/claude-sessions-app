@@ -9,6 +9,8 @@ import SwiftUI
 ///     ClaudeSessions --uninstall-hooks
 ///     ClaudeSessions --render <dir> [--demo]  # draw the menu (light + dark) and the menu-bar icon to PNGs
 ///     ClaudeSessions --notifications [--test] # print the notification permission; optionally post a test notification
+///     ClaudeSessions --jump <pid>             # bring the session's app (tab, pane, window) to the front
+///     ClaudeSessions --terminate <pid> [--yes] # show what would be stopped; with --yes, stop it
 enum CLI {
     /// Returns true when the arguments named a CLI mode (the app then exits).
     static func run(_ args: [String]) -> Bool {
@@ -24,6 +26,10 @@ enum CLI {
             apply { try HookInstaller.planUninstall() }
         case "--render":
             render(into: args.dropFirst().first(where: { !$0.hasPrefix("--") }) ?? ".", demo: args.contains("--demo"))
+        case "--jump":
+            jump(pid: args.dropFirst().first)
+        case "--terminate":
+            terminate(pid: args.dropFirst().first, confirmed: args.contains("--yes"))
         case "--notifications":
             notifications(sendTest: args.contains("--test"))
         case "--version":
@@ -32,6 +38,7 @@ enum CLI {
             print("""
             Claude Sessions \(version)
             Usage: ClaudeSessions [--list | --hooks-plan [path] | --install-hooks | --uninstall-hooks
+                                  | --jump <pid> | --terminate <pid> [--yes]
                                   | --notifications [--test] | --render <dir> [--demo] | --version]
             With no arguments, runs the menu-bar app.
             """)
@@ -39,6 +46,45 @@ enum CLI {
             return false
         }
         return true
+    }
+
+    private static func session(pid argument: String?) -> Session? {
+        guard let argument, let pid = pid_t(argument) else {
+            print("Give the PID of a session (see --list).")
+            return nil
+        }
+        guard let session = SessionScanner().scan(now: Date()).first(where: { $0.pid == pid }) else {
+            print("PID \(pid) isn't a running Claude Code session (see --list).")
+            return nil
+        }
+        return session
+    }
+
+    private static func jump(pid: String?) {
+        guard let session = session(pid: pid) else { return }
+        print("destination: \(AppJumper.destinationName(for: session) ?? "(none)")")
+        print("tty: \(session.host.tty ?? "-")  app: \(session.host.appPath ?? "-")  tmux: \(session.host.tmuxPath ?? "-")")
+        // Off the main thread, as in the app: activation is dispatched to the main queue.
+        var outcome: AppJumper.Outcome?
+        DispatchQueue.global().async { outcome = AppJumper.jump(to: session) }
+        while outcome == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        print("outcome: \(outcome!)")
+    }
+
+    private static func terminate(pid: String?, confirmed: Bool) {
+        guard let session = session(pid: pid), let plan = SessionTerminator.plan(for: session) else { return }
+        print("session: \(session.projectName) (\(session.origin.label)) in \(session.shortPath)")
+        print("claude:  \(plan.root.name) (PID \(plan.root.pid))")
+        for proc in plan.descendants { print("child:   \(proc.name) (PID \(proc.pid), parent \(proc.ppid))") }
+        guard confirmed else {
+            print("\nNothing stopped. Add --yes to terminate these \(plan.descendants.count + 1) processes.")
+            return
+        }
+        let start = Date()
+        let outcome = SessionTerminator.execute(plan)
+        print(String(format: "\nStopped %d in %.1fs.", outcome.stopped, Date().timeIntervalSince(start)))
+        for proc in outcome.survivors { print("still running: \(proc.name) (PID \(proc.pid))") }
     }
 
     private static func notifications(sendTest: Bool) {
@@ -167,7 +213,7 @@ enum CLI {
                      up: TimeInterval, active: TimeInterval, _ prompt: String?) -> Session {
             Session(pid: pid, startTime: ago(up), cwd: Paths.home.path + path, origin: origin,
                     sessionID: UUID().uuidString.lowercased(), state: state, stateSource: .hook,
-                    lastActivity: ago(active), lastPrompt: prompt)
+                    lastActivity: ago(active), lastPrompt: prompt, host: .none)
         }
         return [
             session(4211, "/code/checkout-service", .iTerm, .needsAttention, up: 4320, active: 4,

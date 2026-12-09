@@ -11,6 +11,8 @@ A small macOS menu-bar app that shows every [Claude Code](https://docs.claude.co
 - **Status per session.** Each one is *working*, *your turn*, *needs attention* (for example, waiting for a permission), or *idle*. Sessions that need you are sorted to the top.
 - **Menu-bar icon.** The icon shows the session count and turns orange when a session needs attention. You can optionally get a notification too.
 - **Details on each row.** Each row shows the project folder, where the session was started, uptime, last activity ("active 8s ago", "idle 12m") and the start of your last prompt.
+- **Jump to a session.** Click a row to bring its app to the front: the exact tab in Terminal or iTerm2, the right pane in tmux, and the project's window in Zed, VS Code, Cursor, JetBrains IDEs and other apps.
+- **Terminate a session.** Stops Claude Code and every process it started (shell commands, MCP servers, background dev servers…), after asking you first.
 - **Quick actions.** Hover a row to open the folder in Finder, open it in Terminal, or copy the session ID.
 
 Requires macOS 13 or later, on Apple Silicon or Intel. Not affiliated with Anthropic.
@@ -58,6 +60,23 @@ The script is plain POSIX `sh` with no dependencies. It runs in about 20 ms, pri
 - **Launch at login.** Ad-hoc signed apps are sometimes refused by macOS. If the toggle doesn't stick, add *Claude Sessions* under **System Settings › General › Login Items › Open at Login**.
 - **Notify when a session needs me.** This posts a notification when a session starts needing attention. macOS asks for permission the first time. If no banners appear, check Focus / Do Not Disturb, or run the `--notifications --test` command below.
 
+### Jumping to a session
+
+Click a session (or hover it and click ↗) to bring forward the app it runs in. Then:
+- **Terminal, iTerm2.** The session's tab is selected. The first time, macOS asks whether *Claude Sessions* may control Terminal (or iTerm2). If you click *Don't Allow*, the app is still brought forward, but not the exact tab. You can change this later under **System Settings › Privacy & Security › Automation**.
+- **tmux.** The tmux client switches to the session's window and pane, and the terminal showing that client comes forward.
+- **Zed, VS Code, Cursor, JetBrains IDEs and others.** The app comes forward. To pick the right window when the app has several open, Claude Sessions needs **Accessibility** access: it matches the window title against the session's folder. The menu offers to set this up when it would help.
+- **Claude desktop app.** The app comes forward.
+
+### Terminating a session
+
+Hover a session and click ⊗ (or right-click it › *Terminate Session…*). The confirmation lists every process that will be stopped.
+1. Claude Code gets a normal quit signal (SIGTERM), so it saves the conversation and shuts down its MCP servers itself.
+2. Anything it started that is still running gets SIGTERM too.
+3. Whatever ignores that is force-quit (SIGKILL).
+
+Processes are identified by PID *and* start time, so an unrelated process that reused a PID is never touched. The terminal tab or editor stays open at a shell prompt. To continue the conversation later, run `claude --resume <session id>` in the same folder; the dialog shows the exact command.
+
 ## Uninstall
 
 1. Click the menu-bar icon, then **Uninstall hooks**. This removes only this app's entries from `~/.claude/settings.json` (after another backup), deletes the hook script and the `~/.claude/session-status/` folder.
@@ -77,6 +96,8 @@ Everything stays on your Mac. The app makes **no network connections** and has n
 - Its own files in `~/.claude/session-status/`.
 
 The only files it writes are its own hook script and state files. It edits `~/.claude/settings.json` only when you click **Install hooks…** or **Uninstall hooks** and confirm.
+
+When you jump to a session it sends Apple Events to Terminal or iTerm2, runs `tmux` commands, or, with Accessibility access, raises the matching window. It sends signals to processes only when you confirm *Terminate*.
 
 ## How it works
 
@@ -104,6 +125,8 @@ APP="/Applications/Claude Sessions.app/Contents/MacOS/ClaudeSessions"
 "$APP" --hooks-plan [file]        # show what Install hooks… would change (optionally write the result to file)
 "$APP" --install-hooks            # install without the dialog
 "$APP" --uninstall-hooks          # uninstall without the dialog
+"$APP" --jump <pid>               # bring the session's app (tab, pane or window) to the front
+"$APP" --terminate <pid> [--yes]  # list what Terminate would stop; with --yes, stop it
 "$APP" --notifications [--test]   # show macOS's notification settings for the app (optionally post a test banner)
 "$APP" --render <dir> [--demo]    # draw the menu to PNGs (used for the screenshots above)
 ```
@@ -113,10 +136,10 @@ APP="/Applications/Claude Sessions.app/Contents/MacOS/ClaudeSessions"
 ```
 Package.swift
 Sources/ClaudeSessions/
-  App/        entry point, menu-bar scene, store, CLI modes
+  App/        entry point, status item and popover, store, CLI modes
   Detection/  libproc process scan, transcripts, hook state, Claude Code's registry
   Hooks/      settings.json merge (order-preserving JSON) and install/uninstall
-  System/     paths, login item, notifications, directory watcher
+  System/     paths, login item, notifications, directory watcher, jumping, terminating
   UI/         menu, rows, dialogs, menu-bar icon
 Resources/    Info.plist template, the hook script, app icon
 scripts/      build.sh, make-icon.swift
