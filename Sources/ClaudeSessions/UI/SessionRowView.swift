@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension SessionState {
@@ -17,7 +18,7 @@ struct StatusChip: View {
 
     var body: some View {
         Text(state.label)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 7)
@@ -36,34 +37,93 @@ struct StatusChip: View {
     }
 }
 
+/// The app a session runs in: its icon (when known) and name.
 struct OriginBadge: View {
     let origin: Origin
+    var appPath: String?
 
     var body: some View {
-        Text(origin.label)
-            .font(.system(size: 10, weight: .medium))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .foregroundStyle(.secondary)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.07)))
+        let icon = AppIcons.icon(atPath: appPath)
+        HStack(spacing: 4) {
+            if let icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 15, height: 15)
+            }
+            Text(origin.label)
+                .font(.system(size: 11.5, weight: .medium))
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.leading, icon == nil ? 6 : 3)
+        .padding(.trailing, 6)
+        .padding(.vertical, 2)
+        .foregroundStyle(.secondary)
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.07)))
     }
 }
 
-/// Per-row UI state. (An ObservableObject rather than `@State`: on the macOS 27
-/// SDK `@State` is a macro whose plugin ships only with Xcode, and this
-/// project builds with the Command Line Tools alone.)
-final class RowUIState: ObservableObject {
+/// App icons, cached by path (rows redraw every refresh while the menu is open).
+enum AppIcons {
+    private static var cache: [String: NSImage] = [:]
+
+    static func icon(atPath path: String?) -> NSImage? {
+        guard let path else { return nil }
+        if let cached = cache[path] { return cached }
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: path)
+        cache[path] = image
+        return image
+    }
+}
+
+/// Hover flags. (ObservableObjects rather than `@State`: on the macOS 27 SDK
+/// `@State` is a macro whose plugin ships only with Xcode, and this project
+/// builds with the Command Line Tools alone.)
+final class HoverState: ObservableObject {
     @Published var hovering = false
-    @Published var copied = false
+}
+
+/// A row action: an SF Symbol that highlights under the pointer and has its
+/// own tooltip.
+struct RowIconButton: View {
+    let symbol: String
+    let help: String
+    var destructive = false
+    let action: () -> Void
+
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(tint)
+                .frame(width: 28, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill((destructive ? Color.red : Color.primary).opacity(hover.hovering ? 0.12 : 0))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover.hovering = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private var tint: Color {
+        guard hover.hovering else { return .secondary }
+        return destructive ? .red : .primary
+    }
 }
 
 struct SessionRowView: View {
     let session: Session
     let now: Date
 
-    @StateObject private var ui = RowUIState()
+    @StateObject private var ui = HoverState()
     private var hovering: Bool { ui.hovering }
 
     var body: some View {
@@ -79,7 +139,7 @@ struct SessionRowView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    OriginBadge(origin: session.origin)
+                    OriginBadge(origin: session.origin, appPath: AppJumper.appPath(for: session))
                     Spacer(minLength: 6)
                     StatusChip(state: session.state, exact: session.stateSource.isExact)
                 }
@@ -96,6 +156,7 @@ struct SessionRowView: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     actions
+                        .padding(.vertical, -5) // taller than the text; don't stretch the row
                         .opacity(hovering ? 1 : 0)
                         .allowsHitTesting(hovering)
                 }
@@ -114,16 +175,18 @@ struct SessionRowView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(
+            // The row's tooltip lives on its background: on the row itself it
+            // would hide the tooltips of the buttons and labels inside it.
             RoundedRectangle(cornerRadius: 6)
                 .fill(Color.primary.opacity(hovering ? 0.06 : 0))
                 .padding(.horizontal, 5)
+                .help(destination.map { "Click to show this session in \($0)" } ?? "")
         )
         .contentShape(Rectangle())
         .onHover { ui.hovering = $0 }
         .onTapGesture {
             if destination != nil { SessionActions.show(session) }
         }
-        .help(destination.map { "Click to show this session in \($0)" } ?? "")
         .contextMenu {
             if let destination {
                 Button("Show in \(destination)") { SessionActions.show(session) }
@@ -148,41 +211,21 @@ struct SessionRowView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Clicking the row shows the session, so only the other actions get
+    /// buttons; the context menu has everything (Show in …, Copy Session ID).
     private var actions: some View {
         HStack(spacing: 2) {
-            if let destination {
-                iconButton("arrow.up.forward.app", help: "Show in \(destination)") {
-                    SessionActions.show(session)
-                }
-            }
-            iconButton("folder", help: "Open folder in Finder") {
+            RowIconButton(symbol: "folder", help: "Open the project folder in Finder") {
                 SessionActions.openInFinder(session)
             }
-            iconButton("terminal", help: "Open in Terminal") {
+            RowIconButton(symbol: "terminal", help: "Open a new Terminal window in the project folder") {
                 SessionActions.openInTerminal(session)
             }
-            iconButton(ui.copied ? "checkmark" : "doc.on.doc",
-                       help: session.sessionID.map { "Copy session ID (\($0))" } ?? "Session ID unknown") {
-                SessionActions.copySessionID(session)
-                ui.copied = true
-                let ui = self.ui
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { ui.copied = false }
-            }
-            .disabled(session.sessionID == nil)
-            iconButton("xmark.circle", help: "Terminate this session and the processes it started…") {
+            RowIconButton(symbol: "xmark.circle", help: "Terminate this session and the processes it started…",
+                          destructive: true) {
                 SessionActions.terminate(session)
             }
+            .padding(.leading, 6)
         }
-    }
-
-    private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 22, height: 18)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .help(help)
     }
 }

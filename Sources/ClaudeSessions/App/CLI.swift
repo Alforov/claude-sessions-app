@@ -209,20 +209,23 @@ enum CLI {
     private static func demoSessions() -> [Session] {
         let now = Date()
         func ago(_ seconds: TimeInterval) -> Date { now.addingTimeInterval(-seconds) }
-        func session(_ pid: pid_t, _ path: String, _ origin: Origin, _ state: SessionState,
+        func session(_ pid: pid_t, _ path: String, _ origin: Origin, app bundleID: String, _ state: SessionState,
                      up: TimeInterval, active: TimeInterval, _ prompt: String?) -> Session {
-            Session(pid: pid, startTime: ago(up), cwd: Paths.home.path + path, origin: origin,
-                    sessionID: UUID().uuidString.lowercased(), state: state, stateSource: .hook,
-                    lastActivity: ago(active), lastPrompt: prompt, host: .none)
+            // The badge shows the app's icon when that app is installed here.
+            let appPath = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)?.path
+            return Session(pid: pid, startTime: ago(up), cwd: Paths.home.path + path, origin: origin,
+                           sessionID: UUID().uuidString.lowercased(), state: state, stateSource: .hook,
+                           lastActivity: ago(active), lastPrompt: prompt, host: SessionHost(appPath: appPath))
         }
         return [
-            session(4211, "/code/checkout-service", .iTerm, .needsAttention, up: 4320, active: 4,
-                    "Add retry logic to the payment webhook handler"),
-            session(3980, "/code/design-system", .vsCode, .yourTurn, up: 2280, active: 75,
-                    "Rename the Button variants and update the docs"),
-            session(5127, "/work/data-pipeline", .ghostty, .working, up: 7500, active: 2,
-                    "Why does the nightly job double-count refunds?"),
-            session(2045, "/dotfiles", .desktop, .idle, up: 274_000, active: 7300, nil),
+            session(4211, "/code/checkout-service", .iTerm, app: "com.googlecode.iterm2", .needsAttention,
+                    up: 4320, active: 4, "Add retry logic to the payment webhook handler"),
+            session(3980, "/code/design-system", .zed, app: "dev.zed.Zed", .yourTurn,
+                    up: 2280, active: 75, "Rename the Button variants and update the docs"),
+            session(5127, "/work/data-pipeline", .terminal, app: "com.apple.Terminal", .working,
+                    up: 7500, active: 2, "Why does the nightly job double-count refunds?"),
+            session(2045, "/dotfiles", .desktop, app: "com.anthropic.claudefordesktop", .idle,
+                    up: 274_000, active: 7300, nil),
         ]
     }
 

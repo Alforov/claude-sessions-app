@@ -13,7 +13,7 @@ A small macOS menu-bar app that shows every [Claude Code](https://docs.claude.co
 - **Details on each row.** Each row shows the project folder, where the session was started, uptime, last activity ("active 8s ago", "idle 12m") and the start of your last prompt.
 - **Jump to a session.** Click a row to bring its app to the front: the exact tab in Terminal or iTerm2, the right pane in tmux, and the project's window in Zed, VS Code, Cursor, JetBrains IDEs and other apps.
 - **Terminate a session.** Stops Claude Code and every process it started (shell commands, MCP servers, background dev servers…), after asking you first.
-- **Quick actions.** Hover a row to open the folder in Finder, open it in Terminal, or copy the session ID.
+- **Quick actions.** Hover a row to open its folder in Finder or in a new Terminal window. Right-click it for more, such as copying the session ID.
 
 Requires macOS 13 or later, on Apple Silicon or Intel. Not affiliated with Anthropic.
 
@@ -62,7 +62,7 @@ The script is plain POSIX `sh` with no dependencies. It runs in about 20 ms, pri
 
 ### Jumping to a session
 
-Click a session (or hover it and click ↗) to bring forward the app it runs in. Then:
+Click a session to bring forward the app it runs in (or right-click it › *Show in …*). Then:
 - **Terminal, iTerm2.** The session's tab is selected. The first time, macOS asks whether *Claude Sessions* may control Terminal (or iTerm2). If you click *Don't Allow*, the app is still brought forward, but not the exact tab. You can change this later under **System Settings › Privacy & Security › Automation**.
 - **tmux.** The tmux client switches to the session's window and pane, and the terminal showing that client comes forward.
 - **Zed, VS Code, Cursor, JetBrains IDEs and others.** The app comes forward. To pick the right window when the app has several open, Claude Sessions needs **Accessibility** access: it matches the window title against the session's folder. The menu offers to set this up when it would help.

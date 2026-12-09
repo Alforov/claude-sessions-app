@@ -103,6 +103,11 @@ enum AppJumper {
         ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
+    /// The app bundle the session runs in, if known (for its icon).
+    static func appPath(for session: Session) -> String? {
+        session.host.appPath ?? desktopAppPath(session)
+    }
+
     private static func desktopAppPath(_ session: Session) -> String? {
         guard session.origin == .desktop else { return nil }
         return NSRunningApplication.runningApplications(withBundleIdentifier: desktopBundleID)
