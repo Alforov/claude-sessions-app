@@ -4,6 +4,7 @@ struct MenuContentView: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var controller: AppController
 
+    @StateObject private var sizing = MenuWindowSizing()
     private let maxVisibleRows = 6
 
     var body: some View {
@@ -18,7 +19,11 @@ struct MenuContentView: View {
             FooterView(store: store, controller: controller)
         }
         .frame(width: 420)
-        .background(WindowVisibilityReader { store.setMenuVisible($0) })
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+        })
+        .onPreferenceChange(ContentHeightKey.self) { sizing.height = $0 }
+        .background(MenuWindowReader(sizing: sizing) { store.setMenuVisible($0) })
         .onAppear { controller.refreshLoginState() }
     }
 

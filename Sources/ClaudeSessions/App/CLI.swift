@@ -8,6 +8,7 @@ import SwiftUI
 ///     ClaudeSessions --install-hooks       # same as the menu item, without the dialog
 ///     ClaudeSessions --uninstall-hooks
 ///     ClaudeSessions --render <dir> [--demo]  # draw the menu (light + dark) and the menu-bar icon to PNGs
+///     ClaudeSessions --notifications [--test] # print the notification permission; optionally post a test notification
 enum CLI {
     /// Returns true when the arguments named a CLI mode (the app then exits).
     static func run(_ args: [String]) -> Bool {
@@ -23,18 +24,29 @@ enum CLI {
             apply { try HookInstaller.planUninstall() }
         case "--render":
             render(into: args.dropFirst().first(where: { !$0.hasPrefix("--") }) ?? ".", demo: args.contains("--demo"))
+        case "--notifications":
+            notifications(sendTest: args.contains("--test"))
         case "--version":
             print(version)
         case "--help", "-h":
             print("""
             Claude Sessions \(version)
-            Usage: ClaudeSessions [--list | --hooks-plan [path] | --install-hooks | --uninstall-hooks | --version]
+            Usage: ClaudeSessions [--list | --hooks-plan [path] | --install-hooks | --uninstall-hooks
+                                  | --notifications [--test] | --render <dir> [--demo] | --version]
             With no arguments, runs the menu-bar app.
             """)
         default:
             return false
         }
         return true
+    }
+
+    private static func notifications(sendTest: Bool) {
+        guard let report = Notifier.shared.diagnostics(sendTest: sendTest) else {
+            print("Notifications are only available from the packaged app (Claude Sessions.app).")
+            return
+        }
+        print(report)
     }
 
     private static var version: String {
@@ -52,7 +64,7 @@ enum CLI {
                 "\(s.stateSource)",
                 s.origin.label,
                 Format.duration(now.timeIntervalSince(s.startTime)),
-                Format.activity(s.lastActivity, now: now) ?? "-",
+                Format.activity(s.lastActivity, now: now, working: s.state == .working) ?? "-",
                 s.shortPath,
                 s.sessionID ?? "-",
                 s.lastPrompt ?? "",

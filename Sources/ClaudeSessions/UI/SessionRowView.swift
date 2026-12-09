@@ -132,7 +132,7 @@ struct SessionRowView: View {
 
     private var metaLine: String {
         var parts = [Format.uptime(since: session.startTime, now: now)]
-        if let activity = Format.activity(session.lastActivity, now: now) { parts.append(activity) }
+        if let activity = Format.activity(session.lastActivity, now: now, working: session.state == .working) { parts.append(activity) }
         return parts.joined(separator: " · ")
     }
 

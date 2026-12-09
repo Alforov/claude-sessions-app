@@ -34,7 +34,7 @@ Without hooks, status is *estimated* from activity, and the chips are drawn with
 
 1. Click the menu-bar icon, then **Install hooks…**.
 2. Review the dialog. It lists exactly what will be added. Click **Install**.
-3. **Restart your Claude Code sessions** (or start new ones). Each session loads hooks when it starts.
+3. **Restart your Claude Code sessions** (or start new ones) if they don't switch to exact status on their own. Recent Claude Code versions pick up the new hooks in running sessions within a few seconds.
 
 Installing hooks does three things:
 - Backs up `~/.claude/settings.json` to `~/.claude/settings.json.claude-sessions-backup-<date>`.
@@ -56,7 +56,7 @@ The script is plain POSIX `sh` with no dependencies. It runs in about 20 ms, pri
 ### Options
 
 - **Launch at login.** Ad-hoc signed apps are sometimes refused by macOS. If the toggle doesn't stick, add *Claude Sessions* under **System Settings › General › Login Items › Open at Login**.
-- **Notify when a session needs me.** This posts a notification when a session starts needing attention. macOS asks for permission the first time.
+- **Notify when a session needs me.** This posts a notification when a session starts needing attention. macOS asks for permission the first time. If no banners appear, check Focus / Do Not Disturb, or run the `--notifications --test` command below.
 
 ## Uninstall
 
@@ -104,6 +104,7 @@ APP="/Applications/Claude Sessions.app/Contents/MacOS/ClaudeSessions"
 "$APP" --hooks-plan [file]        # show what Install hooks… would change (optionally write the result to file)
 "$APP" --install-hooks            # install without the dialog
 "$APP" --uninstall-hooks          # uninstall without the dialog
+"$APP" --notifications [--test]   # show macOS's notification settings for the app (optionally post a test banner)
 "$APP" --render <dir> [--demo]    # draw the menu to PNGs (used for the screenshots above)
 ```
 

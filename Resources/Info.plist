@@ -34,6 +34,6 @@
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Runs entirely on this Mac. Not affiliated with Anthropic.</string>
+	<string>Not affiliated with Anthropic.</string>
 </dict>
 </plist>

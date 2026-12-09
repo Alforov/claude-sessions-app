@@ -36,8 +36,7 @@ enum AboutPanel {
         paragraph.alignment = .center
         let credits = NSAttributedString(
             string: "Shows every Claude Code session running on this Mac.\n"
-                + "Everything stays on this Mac: no network access, no analytics.\n"
-                + "Not affiliated with Anthropic.",
+                + "Everything stays local: no network access, no analytics.",
             attributes: [
                 .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
                 .foregroundColor: NSColor.secondaryLabelColor,
@@ -84,7 +83,8 @@ enum HookDialogs {
                 button: "Install"
             ) else { return }
             try HookInstaller.apply(plan)
-            var message = "Restart your running Claude Code sessions (or start new ones) to get exact status."
+            var message = "Claude Code sessions report exact status from their next prompt. "
+                + "Running sessions normally pick up the hooks within a few seconds; restart any that still show an estimated status."
             if let backup = plan.backupURL {
                 message += "\n\nYour previous settings were backed up to \(Paths.abbreviate(backup.path))."
             }
@@ -119,7 +119,11 @@ enum HookDialogs {
                 button: "Uninstall"
             ) else { return }
             try HookInstaller.apply(plan)
-            inform("Hooks removed", "Running sessions keep their hooks until they restart; the script is gone, so they stop reporting.")
+            var message = "Sessions no longer report their status; Claude Sessions goes back to estimating it from activity."
+            if let backup = plan.backupURL {
+                message += "\n\nYour previous settings were backed up to \(Paths.abbreviate(backup.path))."
+            }
+            inform("Hooks removed", message)
         } catch {
             fail(error)
         }
@@ -170,21 +174,27 @@ enum HookDialogs {
         alert.runModal()
     }
 
-    private static func codeView(_ text: String) -> NSView {
+    /// A read-only, non-wrapping monospaced text box that scrolls both ways.
+    /// Not selectable: NSAlert focuses a selectable text view and AppKit then
+    /// scrolls it to the middle, hiding the start of the JSON.
+    private static func codeView(_ text: String) -> NSScrollView {
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 230))
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.borderType = .bezelBorder
-        let textView = NSTextView(frame: scroll.bounds)
+        let textView = NSTextView(frame: NSRect(origin: .zero, size: scroll.contentSize))
         textView.isEditable = false
-        textView.isSelectable = true
+        textView.isSelectable = false
         textView.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        textView.string = text
         textView.textContainerInset = NSSize(width: 6, height: 6)
+        textView.minSize = NSSize(width: 0, height: scroll.contentSize.height)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = true
+        textView.autoresizingMask = [.width, .height]
         textView.textContainer?.widthTracksTextView = false
         textView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        textView.autoresizingMask = [.width]
+        textView.string = text
         scroll.documentView = textView
         return scroll
     }

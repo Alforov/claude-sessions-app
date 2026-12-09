@@ -27,10 +27,13 @@ enum Format {
     }
 
     /// "active 8s ago" for the last two minutes, then "idle 12m".
-    static func activity(_ last: Date?, now: Date) -> String? {
+    /// "active 8s ago" / "idle 12m". A session that is working (for example
+    /// during a long tool call) is never called idle: "last output 4m ago".
+    static func activity(_ last: Date?, now: Date, working: Bool = false) -> String? {
         guard let last else { return nil }
         let elapsed = now.timeIntervalSince(last)
         if elapsed < 120 { return "active \(shortDuration(elapsed)) ago" }
+        if working { return "last output \(shortDuration(elapsed)) ago" }
         return "idle \(shortDuration(elapsed))"
     }
 }
