@@ -10,7 +10,7 @@ set -euo pipefail
 # ---- App identity: change these in one place ---------------------------------
 APP_NAME="Claude Sessions"
 BUNDLE_ID="${BUNDLE_ID:-com.claudesessions.app}"
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-1.0.1}"
 MIN_MACOS="13.0"
 EXECUTABLE="ClaudeSessions"
 # -------------------------------------------------------------------------------
