@@ -144,3 +144,7 @@ Sources/ClaudeSessions/
 Resources/    Info.plist template, the hook script, app icon
 scripts/      build.sh, make-icon.swift
 ```
+
+## License
+
+[MIT](LICENSE). Not affiliated with Anthropic.
